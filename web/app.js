@@ -94,8 +94,8 @@ function dashboard() {
   app.innerHTML = `
   <header class="hero">
     <div><h1>NZ Drive <span class="sub">오클랜드 운전 적응 · 면허 준비</span></h1>
-    <p class="muted">한국 운전자를 위한 뉴질랜드 운전 연습: 도심 규칙, 고속도로·지방도로, 주차, 이론·위험 인지·모의 실기까지. 지도는 오클랜드 '느낌'의 가상 도로입니다.</p></div>
-    <a class="btn primary" href="#/${isFree(next) ? "park" : "play"}/${next}">▶ ${S.hist.length ? "이어서" : "첫 연습"}: ${esc(titleOf(next))}</a>
+    ${fresh ? `<p class="muted">한국 운전자를 위한 뉴질랜드 운전 연습: 도심 규칙, 고속도로·지방도로, 주차, 이론·위험 인지·모의 실기까지. 지도는 오클랜드 '느낌'의 가상 도로입니다.</p>` : ""}</div>
+    ${fresh ? "" : `<a class="btn primary big resume" href="#/${isFree(next) ? "park" : "play"}/${next}">▶ 이어하기: ${esc(titleOf(next))}</a>`}
   </header>
   ${fresh ? `<section class="start-card">
     <div><span class="sc-ico" aria-hidden="true">🚗</span><h2>처음이세요? 5분 첫 연습부터</h2>

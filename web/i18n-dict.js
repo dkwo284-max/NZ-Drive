@@ -1160,5 +1160,7 @@ window.I18N_DICT = Object.assign(window.I18N_DICT || {}, {
 "→ 틈, Merge like a zip": "→ gap, Merge like a zip",
 "{n}문항 · 맞힘 {n}/{n}": "{n} questions · correct {n}/{n}",
 "{n}문항": "{n} questions",
-"맞힘 {n}/{n}": "correct {n}/{n}"
+"맞힘 {n}/{n}": "correct {n}/{n}",
+"▶ 이어하기": "▶ Continue",
+"이어하기": "Continue"
 });

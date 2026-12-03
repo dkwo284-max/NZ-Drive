@@ -134,3 +134,8 @@ p.bad { color: var(--bad); } span.good { color: var(--good); font-weight: 600; }
 .start-card .btn.big { font-size: 1rem; padding: 12px 18px; }
 @media (max-width: 600px) { .mcard .msign { overflow: hidden; } .mcard .big-ico { font-size: 1.4rem; line-height: 44px; white-space: nowrap; } }
 .newtag.next { background: var(--accent); color: var(--accent-ink); }
+
+/* 최소 크기: 글자 12px, 누르는 곳 36px */
+.mbody .muted, .mstars, .newtag, th, .muted.small, small { font-size: max(12px, .75rem) !important; }
+.btn, .chip, button { min-height: 36px; }
+.hero .resume { margin-top: 4px; }

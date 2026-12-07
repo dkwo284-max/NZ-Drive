@@ -139,3 +139,10 @@ p.bad { color: var(--bad); } span.good { color: var(--good); font-weight: 600; }
 .mbody .muted, .mstars, .newtag, th, .muted.small, small { font-size: max(12px, .75rem) !important; }
 .btn, .chip, button { min-height: 36px; }
 .hero .resume { margin-top: 4px; }
+/* 면허 전환 체크리스트 */
+.cv-card { margin: 12px 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r); background: var(--surface); }
+.cv-card.good { border-left-color: var(--good); } .cv-card.warn { border-left-color: var(--warn); } .cv-card.bad { border-left-color: var(--bad); }
+.cv-card h3 { margin: 0 0 8px; } .cv-card input[type=date] { font: inherit; padding: 6px 8px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.cv-dd { margin: 8px 0; } .cv-card.bad .cv-dd b { color: var(--bad); } .cv-card.warn .cv-dd b { color: var(--warn); }
+.cv-steps { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.cv-steps label { display: flex; gap: 8px; align-items: flex-start; min-height: 36px; cursor: pointer; } .cv-steps input { width: 20px; height: 20px; margin-top: 2px; flex: none; }

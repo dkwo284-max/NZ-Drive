@@ -310,27 +310,53 @@ function mockReport(pass, x) {
 }
 
 /* ================= 이론시험 ================= */
+/** 주제별 약점: 정답률이 낮을수록·안 풀어 본 문제가 많을수록 약함(0~1). 3문제 이상 푼 주제만 정답률을 믿는다 */
+function weakness() {
+  const it = S.theory.items;
+  return Object.entries(TOPICS).map(([k, n]) => {
+    const L = BANK.filter((q) => q.t === k), seen = L.filter((q) => it[q.id]);
+    const acc = seen.length ? seen.filter((q) => it[q.id].last).length / seen.length : null;
+    const w = (acc == null || seen.length < 3 ? 0.6 : 1 - acc) + (1 - seen.length / L.length) * 0.3;
+    return { k, n, acc, seen: seen.length, total: L.length, w };
+  }).sort((a, b) => b.w - a.w);
+}
+/** 약점 맞춤 35문항: 최근에 틀린 문제(최대 15) → 약한 주제 순으로 비례 배분(안 푼 문제·틀린 적 있는 문제 먼저) */
+function weakSet() {
+  const it = S.theory.items, picked = new Set();
+  shuffle(BANK.filter((q) => it[q.id]?.last === false)).slice(0, 15).forEach((q) => picked.add(q.id));
+  const ws = weakness(), sum = ws.reduce((s, x) => s + x.w, 0) || 1;
+  for (const t of ws) {
+    const want = Math.max(1, Math.round(((35 - picked.size) * t.w) / sum));
+    const pool = shuffle(BANK.filter((q) => q.t === t.k && !picked.has(q.id))).sort((a, b) => (it[a.id] ? (it[a.id].r < it[a.id].n ? 1 : 2) : 0) - (it[b.id] ? (it[b.id].r < it[b.id].n ? 1 : 2) : 0));
+    pool.slice(0, want).forEach((q) => picked.size < 35 && picked.add(q.id));
+  }
+  shuffle(BANK).forEach((q) => picked.size < 35 && picked.add(q.id));
+  return BANK.filter((q) => picked.has(q.id));
+}
 function theoryHome() {
   game?.stop(); game = null;
   const it = S.theory.items, wrong = BANK.filter((q) => it[q.id] && it[q.id].last === false);
   const byT = Object.entries(TOPICS).map(([k, n]) => { const L = BANK.filter((q) => q.t === k), seen = L.filter((q) => it[q.id]), right = L.filter((q) => it[q.id]?.last); return { k, n, total: L.length, seen: seen.length, right: right.length }; });
   $("#app").innerHTML = `<div class="panel narrow"><a class="btn ghost" href="#/">← 대시보드</a><h2 style="margin-top:12px">📝 이론시험 문제은행</h2>
     <p class="muted">러너(학습) 면허 이론시험 대비 연습 문제 ${BANK.length}개 — NZ Road Code 를 요약해 만든 문제로 공식 기출이 아니에요. 실제 시험은 영어(또는 지원 언어)로 볼 수 있어요.</p>
-    <div class="opts row"><a class="btn primary" href="#/theory/mock">모의고사 35문항 (32개 이상 합격)</a>${wrong.length ? `<a class="btn" href="#/theory/review">틀린 문제 복습 ${wrong.length}개</a>` : ""}</div>
+    <div class="opts row"><a class="btn primary" href="#/theory/mock">모의고사 35문항 (32개 이상 합격)</a><a class="btn" href="#/theory/weak">🎯 약점 맞춤 모의고사</a>${wrong.length ? `<a class="btn" href="#/theory/review">틀린 문제 복습 ${wrong.length}개</a>` : ""}</div>
+    ${(() => { const w = weakness().filter((x) => x.acc != null && x.seen >= 3).slice(0, 3); return w.length ? `<p class="muted small">약한 주제: ${w.map((x) => `${esc(x.n)} ${Math.round(x.acc * 100)}%`).join(" · ")} — 약점 맞춤 모의고사는 틀린 문제와 이 주제를 더 많이 내요.</p>` : `<p class="muted small">약점 맞춤 모의고사: 문제를 풀수록 틀린 문제·약한 주제 위주로 35문항을 골라 줘요.</p>`; })()}
     <h3>주제별 연습</h3><div class="topics">${byT.map((t) => `<a class="topic" href="#/theory/t/${t.k}"><b>${esc(t.n)}</b><span class="muted">${t.total}문항 · 맞힘 ${t.right}/${t.seen || 0}</span><span class="bar"><i style="width:${t.total ? (t.right / t.total) * 100 : 0}%"></i></span></a>`).join("")}</div>
     <p class="muted small">합격 기준(35문항 중 32개)은 현행 NZTA 안내 기준이에요. 시험 제도가 바뀔 수 있으니 응시 전 <a href="https://nzta.govt.nz/driver-licences/getting-a-licence" target="_blank" rel="noopener">NZTA</a>에서 확인하세요.</p></div>`;
 }
 function theoryRun(mode, arg) {
   game?.stop(); game = null;
-  let L = mode === "mock" ? shuffle(BANK).slice(0, 35) : mode === "review" ? BANK.filter((q) => S.theory.items[q.id]?.last === false) : BANK.filter((q) => q.t === arg);
+  let L = mode === "mock" ? shuffle(BANK).slice(0, 35) : mode === "weak" ? weakSet() : mode === "review" ? BANK.filter((q) => S.theory.items[q.id]?.last === false) : BANK.filter((q) => q.t === arg);
   L = shuffle(L).map((q) => ({ ...q, order: shuffle(q.opts.map((_, i) => i)) }));
   if (!L.length) { location.hash = "#/theory"; return; }
   let i = 0, right = 0; const app = $("#app"), lang = { en: true };
   const step = () => {
     if (i >= L.length) {
-      if (mode === "mock") { S.theory.best = Math.max(S.theory.best || 0, right); S.theory.runs++; save(); }
-      const pass = mode === "mock" ? right >= 32 : null;
-      app.innerHTML = `<div class="panel narrow"><h2>${mode === "mock" ? (pass ? "🎉 모의고사 합격" : "🔁 모의고사 불합격") : "결과"}: ${right} / ${L.length}</h2>${mode === "mock" ? `<p class="muted">합격선 32/35</p>` : ""}
+      const full = mode === "mock" || mode === "weak";
+      if (full) { S.theory.best = Math.max(S.theory.best || 0, right); S.theory.runs++; save(); }
+      const pass = full ? right >= 32 : null;
+      const byTopic = full ? Object.entries(TOPICS).map(([k, n]) => { const xs = L.filter((q) => q.t === k); return xs.length ? `${esc(n)} ${xs.filter((q) => S.theory.items[q.id]?.last).length}/${xs.length}` : ""; }).filter(Boolean).join(" · ") : "";
+      app.innerHTML = `<div class="panel narrow"><h2>${full ? (pass ? "🎉 모의고사 합격" : "🔁 모의고사 불합격") : "결과"}: ${right} / ${L.length}</h2>${full ? `<p class="muted">합격선 32/35${mode === "weak" ? " · 약점 맞춤" : ""}</p><p class="muted small">주제별: ${byTopic}</p>` : ""}
         <div class="qreview">${L.filter((q) => S.theory.items[q.id]?.last === false).map((q) => `<div class="qr2"><b>${esc(q.ko)}</b><span class="muted" lang="en">${esc(q.en)}</span><span class="good">정답: ${esc(q.opts[q.a][0])} <span lang="en">(${esc(q.opts[q.a][1])})</span></span><span class="muted small">${esc(q.why)}</span></div>`).join("") || "<p>모두 맞혔어요! 🎉</p>"}</div>
         <div class="opts row"><a class="btn primary" href="#/theory">문제은행으로</a><a class="btn ghost" href="#/">대시보드</a></div></div>`;
       return;
@@ -381,6 +407,7 @@ function convert() {
   game?.stop(); game = null;
   $("#app").innerHTML = `<div class="panel narrow"><a class="btn ghost" href="#/">← 대시보드</a><h2 style="margin-top:12px">🇰🇷 → 🇳🇿 한국 운전면허 전환 안내</h2>
     <p class="muted">2026년 11월 확인한 NZTA 공개 안내를 요약했어요. 수수료·서류·조건은 바뀔 수 있으니 신청 전 반드시 공식 페이지를 확인하세요.</p>
+    <div id="cvlist"></div>
     <h3>1. 해외 면허로 운전할 수 있는 기간</h3><p>유효한 해외 면허(영어가 아니면 승인된 번역본 또는 국제운전면허증 함께)로 <b>입국일부터 최대 12개월</b> 운전할 수 있어요. 그 뒤에는 NZ 면허로 전환해야 해요.</p>
     <h3>2. 한국은 '면제 국가(exempt country)'</h3><p>NZTA 목록에서 <b>대한민국은 승용차(클래스 1)·오토바이 면허의 면제 국가</b>예요. 면제 국가 면허는 조건을 갖추면 <b>이론·실기 시험 없이</b> 전환할 수 있어요. 면허를 가진 기간이 짧은 경우(예: 2년 미만) 조건이 달라질 수 있으니 공식 안내를 확인하세요. (트럭 등 대형 면허는 한국이 면제 국가가 아니라 실기시험이 필요해요.)</p>
     <h3>3. 준비물(일반)</h3><ul class="tips"><li>한국 운전면허증 실물(국제운전면허증만으로는 전환 불가)</li><li>승인된 번역본(NZTA 인정 번역)</li><li>여권 등 신분증, 주소 확인</li><li>시력 검사(신청 창구에서), 사진 촬영, 수수료</li><li>면허 유효성 확인 자료가 필요할 수 있음(NZTA 가 한국 '안전운전 통합민원' 확인 안내)</li></ul>
@@ -388,6 +415,34 @@ function convert() {
     <h3>5. 전환하더라도 연습은 필수</h3><p>시험이 면제돼도 <b>좌측통행·로터리·양보 규칙·Give Way 순서</b>는 한국과 달라요. 이 앱의 도심·고속도로 트랙과 이론 문제은행으로 먼저 익혀 두세요.</p>
     <div class="opts row"><a class="btn primary" href="https://nzta.govt.nz/driver-licences/new-residents-and-visitors/converting-to-nz-driver-licence/converting-a-car-licence/converting-a-car-licence-from-an-exempt-country" target="_blank" rel="noopener">NZTA: 면제 국가 면허 전환 ↗</a><a class="btn" href="https://nzta.govt.nz/driver-licences/new-residents-and-visitors/converting-to-nz-driver-licence/evidence-of-validity-for-exempt-countries" target="_blank" rel="noopener">면허 유효성 증빙 ↗</a></div>
     <h3>참고: 시험을 봐야 하는 경우(일반 경로)</h3><p>러너(이론시험) → 리스트릭티드(실기) → 정식(full). <b>2027년 1월 25일부터</b> 정식 면허 실기시험이 없어지고 위험 인지가 리스트릭티드 시험으로 옮겨가는 등 제도가 바뀔 예정이에요(정부 발표).</p></div>`;
+  convertChecklist();
+}
+// 전환 체크리스트: 입국일 + 12개월 = 해외 면허로 운전할 수 있는 마지막 날(NZTA 안내 기준). 진행 상황은 이 기기(코드 연결 시 다른 기기)에 저장
+const CV_STEPS = [
+  ["valid", "한국 운전면허증 실물 · 유효기간 확인", "만료가 가까우면 한국에서 먼저 갱신"],
+  ["trans", "NZTA 인정 번역본 준비", "NZTA 가 인정하는 번역 기관 목록 확인", "https://nzta.govt.nz/driver-licences/new-residents-and-visitors/converting-to-nz-driver-licence/converting-a-car-licence/converting-a-car-licence-from-an-exempt-country"],
+  ["evid", "면허 유효성 증빙 준비 (면제 국가용)", "NZTA 안내대로 한국 발급 확인 자료 준비", "https://nzta.govt.nz/driver-licences/new-residents-and-visitors/converting-to-nz-driver-licence/evidence-of-validity-for-exempt-countries"],
+  ["id", "여권·주소 확인 서류 챙기기", "신분증·NZ 주소 증빙"],
+  ["agent", "AA·VTNZ·VINZ 창구 정하기", "가까운 대행 창구·운영 시간 확인"],
+  ["apply", "창구에서 신청 (시력 검사·사진·수수료)", "수수료는 신청 때 NZTA 기준으로"],
+  ["card", "NZ 면허증 수령", "임시 면허증으로 운전하며 우편 수령 확인"],
+];
+function convertChecklist() {
+  const box = $("#cvlist"); if (!box) return;
+  S.convert = S.convert || { arrive: "", done: {} };
+  if (!S.convert.arrive) { try { const p = JSON.parse(localStorage.getItem("hub.profile") || "null"); if (p?.arrive) S.convert.arrive = p.arrive; } catch { /* 무시 */ } }
+  const cv = S.convert, today = new Date().toLocaleDateString("sv-SE", { timeZone: "Pacific/Auckland" });
+  let dl = "", left = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cv.arrive)) { const d = new Date(cv.arrive + "T00:00:00Z"); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); dl = d.toISOString().slice(0, 10); left = Math.round((Date.parse(dl) - Date.parse(today)) / 864e5); }
+  const n = CV_STEPS.filter(([k]) => cv.done[k]).length, finished = !!cv.done.card;
+  const tone = finished ? "good" : left == null ? "" : left < 0 ? "bad" : left <= 60 ? "bad" : left <= 120 ? "warn" : "good";
+  box.innerHTML = `<div class="cv-card ${tone}"><h3>✅ 내 전환 체크리스트 <small class="muted">${n}/${CV_STEPS.length}</small></h3>
+    <label class="small">NZ 입국일 <input type="date" id="cvArrive" value="${esc(cv.arrive)}"></label>
+    ${dl ? `<p class="cv-dd"><b>${finished ? "전환 완료 🎉" : left < 0 ? `해외 면허 운전 기간이 ${-left}일 지났어요 — 지금은 운전하면 안 돼요` : `D-${left}`}</b> ${finished ? "" : `· ${esc(dl)}까지 해외 면허로 운전 가능 (입국 12개월)`}</p>` : `<p class="muted small">입국일을 넣으면 해외 면허로 운전할 수 있는 마지막 날과 D-day 를 계산해요 (My Hub 프로필의 도착일이 있으면 자동으로 채워요).</p>`}
+    <ul class="cv-steps">${CV_STEPS.map(([k, t, sub, url]) => `<li><label><input type="checkbox" data-cv="${k}" ${cv.done[k] ? "checked" : ""}> <span><b>${esc(t)}</b><small class="muted"> ${esc(sub)}${url ? ` · <a href="${url}" target="_blank" rel="noopener">NZTA ↗</a>` : ""}</small></span></label></li>`).join("")}</ul>
+    <p class="muted small">12개월 기준과 준비물은 NZTA 공개 안내 요약이에요. 입국을 다시 하면 기간 계산이 달라질 수 있으니 본인 상황은 NZTA 에서 확인하세요.</p></div>`;
+  $("#cvArrive").addEventListener("change", (e) => { cv.arrive = e.target.value; save(); convertChecklist(); });
+  box.querySelectorAll("[data-cv]").forEach((c) => c.addEventListener("change", () => { cv.done[c.dataset.cv] = c.checked; save(); convertChecklist(); }));
 }
 
 /* ================= 라우팅 ================= */
@@ -405,6 +460,7 @@ function route(again) {
   if (h === "#/theory") return theoryHome();
   if (h === "#/theory/mock") return theoryRun("mock");
   if (h === "#/theory/review") return theoryRun("review");
+  if (h === "#/theory/weak") return theoryRun("weak");
   if (h.startsWith("#/theory/t/")) return theoryRun("topic", h.slice(11));
   dashboard(); scrollTo(0, 0);
 }

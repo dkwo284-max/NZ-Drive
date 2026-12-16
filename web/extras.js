@@ -19,6 +19,9 @@ export function mergeState(a, b) {
   const mx = (x, y, keys) => { const r = { ...(y || {}), ...(x || {}) }; for (const k of keys) r[k] = Math.max((x || {})[k] || 0, (y || {})[k] || 0); return r; };
   out.quiz = { ...mx(a.quiz, b.quiz, ["best"]), items: { ...((b.quiz || {}).items || {}), ...((a.quiz || {}).items || {}) } };
   out.theory = { ...mx(a.theory, b.theory, ["best", "runs"]), items: { ...((b.theory || {}).items || {}), ...((a.theory || {}).items || {}) } };
+  const lk = new Set();   // 모의고사 회차 기록: 두 기기 것을 합쳐 시간순 최근 60개
+  out.theory.log = [...((a.theory || {}).log || []), ...((b.theory || {}).log || [])].filter((r) => { const k = `${r.at}|${r.s}`; if (lk.has(k)) return false; lk.add(k); return true; })
+    .sort((x, y) => String(x.at).localeCompare(String(y.at))).slice(-60);
   out.mock = mx(a.mock, b.mock, ["runs", "pass", "s1"]);
   const seen = new Set();
   out.hist = [...(a.hist || []), ...(b.hist || [])].filter((h) => { const k = `${h.id}|${h.d}|${h.score}`; if (seen.has(k)) return false; seen.add(k); return true; })

@@ -11,7 +11,7 @@ import { schedulePush, pullMerge, syncCode, syncPanel, bindSync, englishPage, ne
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SCN = [...S1, ...SCENARIOS2], byId = Object.fromEntries(SCN.map((s) => [s.id, s]));
-const KEY = "nzdrive.v1", EMPTY = () => ({ missions: {}, viol: {}, quiz: { best: 0, items: {} }, theory: { best: 0, items: {}, runs: 0 }, mock: { runs: 0, pass: 0, s1: 0, last: null }, hist: [], voice: true });
+const KEY = "nzdrive.v1", EMPTY = () => ({ missions: {}, viol: {}, quiz: { best: 0, items: {} }, theory: { best: 0, items: {}, runs: 0, log: [] }, mock: { runs: 0, pass: 0, s1: 0, last: null }, hist: [], voice: true });
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY) || "{}"), e = EMPTY(); return { ...e, ...d, theory: { ...e.theory, ...(d.theory || {}) }, mock: { ...e.mock, ...(d.mock || {}) } }; } catch { return EMPTY(); } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* 저장 불가 */ } schedulePush(() => S); };   // 코드가 연결돼 있으면 서버에도
 let S = load();
@@ -104,7 +104,7 @@ function dashboard() {
     <p class="muted small">연습하면 시험 준비도·약점이 여기에 쌓여요.</p></section>` : `  <section class="tiles">
     <div class="tile ready"><span class="tl">시험 준비도</span><b>${R.total}<small>/100</small></b><span class="bar"><i style="width:${R.total}%"></i></span><span class="muted small">${R.parts.map(([n, v]) => `${n} ${Math.round(v * 100)}%`).join(" · ")}</span></div>
     <div class="tile"><span class="tl">완료한 코스</span><b>${done}<small>/${allIds.length}</small></b><span class="bar"><i style="width:${(done / allIds.length) * 100}%"></i></span></div>
-    <div class="tile"><span class="tl">이론 모의고사 최고</span><b>${S.theory.best || 0}<small>/35</small></b><span class="muted small">합격선 32</span></div>
+    <div class="tile"><span class="tl">이론 모의고사 최고</span><b>${S.theory.best || 0}<small>/35</small></b>${theoryTileFoot()}</div>
     <div class="tile"><span class="tl">가장 자주 틀린 규칙</span><b class="sm">${vs[0] ? esc(VIOL[vs[0][0]]?.[0] || vs[0][0]) : "아직 없음"}</b><span class="muted">${vs[0] ? `${vs[0][1]}회` : "연습하면 약점이 쌓여요"}</span></div>
   </section>`}
   ${TRACKS.map((t) => { const L = t.items.filter((x) => !x.startsWith("@")), st = L.reduce((a, id) => a + (S.missions[id]?.stars || 0), 0);
@@ -333,6 +333,48 @@ function weakSet() {
   shuffle(BANK).forEach((q) => picked.size < 35 && picked.add(q.id));
   return BANK.filter((q) => picked.has(q.id));
 }
+/* ---- 모의고사 회차별 점수 추이 (S.theory.log: { at, s 맞힌 수, n 문항 수, m "m" 모의고사 | "w" 약점 맞춤 }) ---- */
+const PASS = 32;
+const theoryLog = () => (S.theory.log || []).filter((r) => r && Number.isFinite(r.s));
+const mdNZ = (iso) => { const d = new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Pacific/Auckland" }); return `${+d.slice(5, 7)}/${+d.slice(8, 10)}`; };
+const scoreLo = (xs) => Math.max(0, Math.min(24, Math.min(...xs.map((r) => r.s)) - 2));
+// 대시보드 타일: 글자 없는 작은 추이선(최근 12회) + 합격선 점선
+function theoryTileFoot() {
+  const L = theoryLog(), xs = L.slice(-12);
+  if (xs.length < 2) return `<span class="muted small">합격선 32</span>`;
+  const W = 160, H = 40, lo = scoreLo(xs), X = (i) => 4 + (i / (xs.length - 1)) * (W - 8), Y = (v) => 4 + (1 - (v - lo) / (35 - lo)) * (H - 8);
+  const last = xs[xs.length - 1], passN = xs.filter((r) => r.s >= PASS).length;
+  return `<svg class="tsp" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 ${xs.length}회 점수 추이, 마지막 ${last.s}점, 합격선 32">
+      <line x1="0" x2="${W}" y1="${Y(PASS).toFixed(1)}" y2="${Y(PASS).toFixed(1)}" class="tsp-pass"/>
+      <polyline points="${xs.map((r, i) => `${X(i).toFixed(1)},${Y(r.s).toFixed(1)}`).join(" ")}" class="tsp-line"/>
+      <circle cx="${X(xs.length - 1).toFixed(1)}" cy="${Y(last.s).toFixed(1)}" r="3.5" class="tsp-dot"/></svg>
+    <span class="muted small">최근 ${xs.length}회 중 합격 ${passN}회 · 합격선 32</span>`;
+}
+// 문제은행 화면: 회차별 점수(최근 20회), 합격선 32, ● 모의고사 ○ 약점 맞춤. 화면 너비에 맞춰 그려 글자 크기 유지
+let trendW = 0;
+// 문제은행 패널(.narrow 최대 760px, 안쪽 여백 14px·테두리 1px) 안쪽 너비
+const trendInner = () => { const app = $("#app"); if (!app || !app.clientWidth) return 700; const cs = getComputedStyle(app); return Math.min(app.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0), 760) - 30; };
+function theoryTrendHtml() {
+  const L = theoryLog(), xs = L.slice(-20);
+  if (xs.length < 2) return S.theory.runs && xs.length < 2 ? `<p class="muted small">회차별 점수는 이번 업데이트 뒤 응시부터 쌓여요. 모의고사를 2번 이상 보면 점수 추이를 보여 드려요.</p>` : "";
+  trendW = trendInner();
+  const W = Math.max(280, Math.round(trendW)), H = 200, PL = 30, PR = 58, PT = 18, PB = 26;
+  const lo = scoreLo(xs), X = (i) => PL + (i / (xs.length - 1)) * (W - PL - PR), Y = (v) => PT + (1 - (v - lo) / (35 - lo)) * (H - PT - PB);
+  let grid = "";
+  for (let v = 35; v >= lo; v -= 5) grid += `<line x1="${PL}" x2="${W - PR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="tch-grid"/><text x="${PL - 6}" y="${(Y(v) + 4).toFixed(1)}" class="tch-tick" text-anchor="end">${v}</text>`;
+  const pass = `<line x1="${PL}" x2="${W - PR}" y1="${Y(PASS).toFixed(1)}" y2="${Y(PASS).toFixed(1)}" class="tch-pass"/><text x="${W - PR + 6}" y="${(Y(PASS) + 4).toFixed(1)}" class="tch-passl">합격선 32</text>`;
+  const line = `<polyline points="${xs.map((r, i) => `${X(i).toFixed(1)},${Y(r.s).toFixed(1)}`).join(" ")}" class="tch-line"/>`;
+  const pts = xs.map((r, i) => `<g><circle cx="${X(i).toFixed(1)}" cy="${Y(r.s).toFixed(1)}" r="4.5" class="tch-pt${r.m === "w" ? " w" : ""}"/><circle cx="${X(i).toFixed(1)}" cy="${Y(r.s).toFixed(1)}" r="12" fill="transparent"><title>${mdNZ(r.at)} · ${r.m === "w" ? "약점 맞춤" : "모의고사"} ${r.s}/${r.n || 35}${r.s >= PASS ? " · 합격선 통과" : ""}</title></circle></g>`).join("");
+  const last = xs[xs.length - 1], lab = `<text x="${X(xs.length - 1).toFixed(1)}" y="${(Y(last.s) - 9).toFixed(1)}" class="tch-val" text-anchor="middle">${last.s}</text>`;
+  const xl = `<text x="${PL}" y="${H - 6}" class="tch-tick">${mdNZ(xs[0].at)}</text><text x="${W - PR}" y="${H - 6}" class="tch-tick" text-anchor="end">${mdNZ(last.at)}</text>`;
+  const k = Math.min(5, xs.length), recent = xs.slice(-k), avg = recent.reduce((a, r) => a + r.s, 0) / k, passN = L.filter((r) => r.s >= PASS).length;
+  const hasW = xs.some((r) => r.m === "w"), hasM = xs.some((r) => r.m !== "w");
+  return `<h3>📈 모의고사 점수 추이</h3>
+    <div class="tch">${hasW && hasM ? `<div class="tch-leg"><span><i class="tch-k"></i>모의고사</span><span><i class="tch-k w"></i>약점 맞춤</span></div>` : ""}
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="모의고사 회차별 점수 추이 ${xs.length}회, 마지막 ${last.s}점, 합격선 32">${grid}${pass}${line}${pts}${lab}${xl}</svg></div>
+    <p class="muted small tch-sum"><span>최근 ${k}회 평균 ${(Math.round(avg * 10) / 10).toFixed(1)}점</span> · <span>합격 ${passN}/${L.length}회</span></p>`;
+}
+addEventListener("resize", () => { clearTimeout(theoryTrendHtml._t); theoryTrendHtml._t = setTimeout(() => { if (location.hash === "#/theory" && trendW && Math.abs(trendInner() - trendW) > 24) theoryHome(); }, 250); });
 function theoryHome() {
   game?.stop(); game = null;
   const it = S.theory.items, wrong = BANK.filter((q) => it[q.id] && it[q.id].last === false);
@@ -340,6 +382,7 @@ function theoryHome() {
   $("#app").innerHTML = `<div class="panel narrow"><a class="btn ghost" href="#/">← 대시보드</a><h2 style="margin-top:12px">📝 이론시험 문제은행</h2>
     <p class="muted">러너(학습) 면허 이론시험 대비 연습 문제 ${BANK.length}개 — NZ Road Code 를 요약해 만든 문제로 공식 기출이 아니에요. 실제 시험은 영어(또는 지원 언어)로 볼 수 있어요.</p>
     <div class="opts row"><a class="btn primary" href="#/theory/mock">모의고사 35문항 (32개 이상 합격)</a><a class="btn" href="#/theory/weak">🎯 약점 맞춤 모의고사</a>${wrong.length ? `<a class="btn" href="#/theory/review">틀린 문제 복습 ${wrong.length}개</a>` : ""}</div>
+    ${theoryTrendHtml()}
     ${(() => { const w = weakness().filter((x) => x.acc != null && x.seen >= 3).slice(0, 3); return w.length ? `<p class="muted small">약한 주제: ${w.map((x) => `${esc(x.n)} ${Math.round(x.acc * 100)}%`).join(" · ")} — 약점 맞춤 모의고사는 틀린 문제와 이 주제를 더 많이 내요.</p>` : `<p class="muted small">약점 맞춤 모의고사: 문제를 풀수록 틀린 문제·약한 주제 위주로 35문항을 골라 줘요.</p>`; })()}
     <h3>주제별 연습</h3><div class="topics">${byT.map((t) => `<a class="topic" href="#/theory/t/${t.k}"><b>${esc(t.n)}</b><span class="muted">${t.total}문항 · 맞힘 ${t.right}/${t.seen || 0}</span><span class="bar"><i style="width:${t.total ? (t.right / t.total) * 100 : 0}%"></i></span></a>`).join("")}</div>
     <p class="muted small">합격 기준(35문항 중 32개)은 현행 NZTA 안내 기준이에요. 시험 제도가 바뀔 수 있으니 응시 전 <a href="https://nzta.govt.nz/driver-licences/getting-a-licence" target="_blank" rel="noopener">NZTA</a>에서 확인하세요.</p></div>`;
@@ -353,7 +396,7 @@ function theoryRun(mode, arg) {
   const step = () => {
     if (i >= L.length) {
       const full = mode === "mock" || mode === "weak";
-      if (full) { S.theory.best = Math.max(S.theory.best || 0, right); S.theory.runs++; save(); }
+      if (full) { S.theory.best = Math.max(S.theory.best || 0, right); S.theory.runs++; S.theory.log = [...(S.theory.log || []), { at: new Date().toISOString(), s: right, n: L.length, m: mode === "weak" ? "w" : "m" }].slice(-60); save(); }
       const pass = full ? right >= 32 : null;
       const byTopic = full ? Object.entries(TOPICS).map(([k, n]) => { const xs = L.filter((q) => q.t === k); return xs.length ? `${esc(n)} ${xs.filter((q) => S.theory.items[q.id]?.last).length}/${xs.length}` : ""; }).filter(Boolean).join(" · ") : "";
       app.innerHTML = `<div class="panel narrow"><h2>${full ? (pass ? "🎉 모의고사 합격" : "🔁 모의고사 불합격") : "결과"}: ${right} / ${L.length}</h2>${full ? `<p class="muted">합격선 32/35${mode === "weak" ? " · 약점 맞춤" : ""}</p><p class="muted small">주제별: ${byTopic}</p>` : ""}

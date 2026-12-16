@@ -1186,3 +1186,18 @@ window.I18N_DICT = Object.assign(window.I18N_DICT || {}, {
 "▶ 이어하기": "▶ Continue",
 "이어하기": "Continue"
 });
+/* 이론 모의고사 점수 추이 */
+window.I18N_DICT = Object.assign(window.I18N_DICT || {}, {
+"📈 모의고사 점수 추이": "📈 Mock test score trend",
+"최근 {n}회 중 합격 {n}회": "Passed {n2} of last {n1}",
+"최근 {n}회 평균 {n}점": "Last {n} avg {n}",
+"합격 {n}/{n}회": "Passed {n}/{n}",
+"모의고사 {n}/{n}": "Mock test {n}/{n}",
+"약점 맞춤 {n}/{n}": "Weak-spot {n}/{n}",
+"모의고사": "Mock test",
+"약점 맞춤": "Weak-spot",
+"합격선 통과": "passed",
+"최근 {n}회 점수 추이, 마지막 {n}점, 합격선 32": "Score trend of last {n} tests, latest {n}, pass mark 32",
+"모의고사 회차별 점수 추이 {n}회, 마지막 {n}점, 합격선 32": "Mock test scores over {n} tests, latest {n}, pass mark 32",
+"회차별 점수는 이번 업데이트 뒤 응시부터 쌓여요. 모의고사를 2번 이상 보면 점수 추이를 보여 드려요.": "Per-test scores are recorded from now on. Take the mock test twice or more to see your score trend."
+});
